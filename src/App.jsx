@@ -1,4 +1,8 @@
 // v9.9.13: FIX the periodic table was invisible: the Hybrid cell view (v8.9) reused the class omino-cell, which the periodic table's element tiles also use, so every tile became a full-canvas black layer. The Hybrid cell view is now omino-cellview (its parts keep their omino-cell__ names); the tiles are unchanged.
+// v10.0.6: Network view: a circular pathway (a cycle of three or more objects among its main steps, e.g. the TCA cycle) is drawn as a circle when straightened: clockwise from the top, starting at the step that enters it; objects that join or leave the cycle stand outside the ring beside their step, and objects with no main step in a column on the right. Other pathways still run as a line; the ↓ / → button only affects those.
+// v10.0.5: Network view: the straightened pathway runs vertically by default, first step at the top and descending, branches fanned left and right and objects with no main step in a column on the right; a ↓ / → button in the pathway bar (shown while the line is on) switches to left to right.
+// v10.0.4: Network view: a pathway can be straightened into a line. The new button (∿ / ⟶, below the isolate button; also Line in the pathway bar) lays the isolated pathway (or, with nothing isolated, the chosen object's pathway) out left to right in the order of its main enzyme steps, facing the view, with side branches fanned above and below, objects with no main step in a row underneath, and the camera framing the whole line. Cycles are unrolled from the step that enters them (the closing step draws back along the line). The pathway eases onto the line and back to its place when let go; the turning pauses while it is straight; Back / Follow, Next and picking keep centring the object on the line.
+// v10.0.3: Network view: inspect one pathway at a time. A new button (◇ ◈ ◆, beside the hold-still and contrast buttons) cycles off / dim the other pathways / hide the other pathways. Choosing an object isolates its pathway (tapping empty space keeps it), or pick one from the list in the bar that appears at the top; picking from the list lets go of the chosen object, pauses the turning and brings the pathway into view. Dimmed objects fade to 0.1 and links that touch them to 0.06, with no labels or arrowheads, but stay tappable (tapping one moves the isolation to its pathway); hidden objects drop out of picking, search, labels, the follower and the counts, like Rx / Org used to. The × in the bar turns isolation off.
 // v9.9.11: Network view, 3D: the chosen object stays where it is while the rest of the network keeps turning; a new button (◎, beside the labels and contrast buttons) cycles what is held: the chosen object, its whole pathway, or nothing. Let go (tap empty space, or choose something else) and what was held eases back into the turning network, at its regular place, and turns with it again.
 // v9.9.10: Network view: the object popup (name, link chips, Back / Follow, Description card / Pathway card / Show in atlas) is gone. Choosing an object, or tapping one of its vectors, stands the Pathway Tracker on it; Back / Follow, the 1/2 branch cycler, the trail and the arrow keys all run through the tracker, and Description card / Pathway card / Show in atlas sit at the foot of the tracker while the Network view is open.
 // v9.9.2: Network view is 3D only (the 2D toggle is gone; the atlas canvas is the flat map). While the Network view is open, the Pathway Tracker's overview is a stripped-down 3D GPS (the pathway at its real places on a tilted ground plane, road behind faded, road ahead bold, the tracker's arrow) in place of the metro line; it glides to centre each object the tracker moves to, and the network centres it too. With the Network closed the metro line is unchanged. Pharmacology, organ hubs and histology (glands, endocrine cells) appear only on the 2D canvas: the Network view leaves them out and has no Rx / Org switches. The app opens in the 3D Network view. The OMINO button goes to the 3D view centred on the TCA cycle, and every object revolves counterclockwise about it until an object is selected (a finger down holds the turning; the fit and zoom/pan controls end the TCA framing). Settings is a popup window (backdrop, close button, Esc) with a 3D view section: auto-rotation on/off, speed (0.25x to 4x) and direction. The Network view's search box is gone. Open OWORLD and the Pathway Tracker moved from the top bar into Settings (Tools). The compass button / "Navigation tools" setting now shows or hides the navigation buttons (zoom, fit) of every view: canvas, network and hybrid cell. The 3D view has a play / pause button at the top of its left column; the default rotation speed is 0.25x; the top-bar Edit button shows on the canvas view only (and while an edit is in progress). The GPS arrow always heads north (up the canvas).
@@ -4442,11 +4446,14 @@ function netStep(S) { // one tick of the layout: nodes push apart, links and gro
   }
   S.alpha = Math.max(0, a * 0.992 - 0.0004); S.ticks++;
 }
+function netAt(S, i, fin) { // where object i stands now: its laid-out place, or (once a pathway is straightened) its place on the line; fin = the line place itself
+  if (fin && S.lx) return [S.lx[i], S.ly[i], S.lz[i]]; const k = S.lk ? S.lk[i] : 0; return k ? [S.x[i] + (S.lx[i] - S.x[i]) * k, S.y[i] + (S.ly[i] - S.y[i]) * k, S.z[i] + (S.lz[i] - S.z[i]) * k] : [S.x[i], S.y[i], S.z[i]];
+}
 function netProject(S, cam, W, H) { // turn, then (in 3D) a little perspective: near objects larger and brighter
   const cy0 = Math.cos(cam.yaw), sy0 = Math.sin(cam.yaw), po = S.po, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), { x, y, z, sx, sy: sY, sz, sf, n } = S, ox = cam.ox || 0, oy = cam.oy || 0, oz = cam.oz || 0; // the network turns about (ox, oy, oz): the middle of the TCA cycle
   for (let i = 0; i < n; i++) {
     let cy = cy0, sy = sy0; if (po && po[i]) { const ya = cam.yaw - po[i]; cy = Math.cos(ya); sy = Math.sin(ya); } // a held object (or pathway) turns by less than the rest: it sits out the automatic rotation
-    const ax = x[i] - ox, ay = y[i] - oy, az = z[i] - oz, x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * cam.persp);
+    const kk = S.lk ? S.lk[i] : 0, ax = (kk ? x[i] + (S.lx[i] - x[i]) * kk : x[i]) - ox, ay = (kk ? y[i] + (S.ly[i] - y[i]) * kk : y[i]) - oy, az = (kk ? z[i] + (S.lz[i] - z[i]) * kk : z[i]) - oz, x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * cam.persp);
     sx[i] = W / 2 + cam.px + x1 * cam.zoom * f; sY[i] = H / 2 + cam.py + y2 * cam.zoom * f; sz[i] = z2; sf[i] = f;
   }
 }
@@ -4507,7 +4514,13 @@ const NET_PAL = {
 function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, onGroup, onStand, onHop, tracking, lined }) {
   const box = useRef(null), cvs = useRef(null), St = useRef(null), inp = useRef(null);
   const flat = false, [labels, setLabels] = useState(true), [light, setLight] = useState(false), [mols, setMols] = useState(true), [sel, setSel] = useState(-1), [pin, setPin] = useState(1), [q, setQ] = useState(""), showRx = true, showOrg = true;
-  const hid = useMemo(() => Uint8Array.from(data.nodes, (q0) => ((!showRx && (q0.shape === 1 || q0.shape === 2)) || (!showOrg && q0.hub) ? 1 : 0)), [data, showRx, showOrg]); // pharmacology (targets, drugs) and organ hubs can be hidden here
+  const [iso, setIso] = useState(0), [isoG, setIsoG] = useState(null); // v10.0.3: inspect one pathway at a time: 0 shows everything, 1 dims the other pathways, 2 hides them; isoG is the pathway kept (it follows the chosen object, or is picked from the list)
+  const hsel = iso === 2 ? sel : -1, dsel = iso === 1 ? sel : -1; // the chosen object always stays visible, whatever its pathway, until the isolated pathway has followed it
+  const hid = useMemo(() => Uint8Array.from(data.nodes, (q0, i) => ((!showRx && (q0.shape === 1 || q0.shape === 2)) || (!showOrg && q0.hub) || (iso === 2 && isoG && q0.g !== isoG && i !== hsel) ? 1 : 0)), [data, showRx, showOrg, iso, isoG, hsel]); // pharmacology (targets, drugs) and organ hubs can be hidden here; so can every pathway but the isolated one
+  const dm = useMemo(() => Uint8Array.from(data.nodes, (q0, i) => (iso === 1 && isoG && q0.g !== isoG && i !== dsel ? 1 : 0)), [data, iso, isoG, dsel]), dmOn = iso === 1 && !!isoG; // objects of the other pathways, drawn faint
+  const [linOn, setLinOn] = useState(false), [linVert, setLinVert] = useState(true); // the line runs top to bottom unless switched // v10.0.4: straighten the isolated (or chosen) pathway into a line
+  const selG = sel >= 0 && data.nodes[sel].g.startsWith("path:") ? data.nodes[sel].g : null, linG = linOn ? ((iso && isoG) || selG) : null; // the pathway drawn as a line
+  const pathList = useMemo(() => { const m = new Map(); data.nodes.forEach((q0) => { if (q0.g.startsWith("path:") && !m.has(q0.g)) m.set(q0.g, { g: q0.g, name: q0.gname || q0.g.slice(5), color: q0.color }); }); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name)); }, [data]);
   const [walk, setWalk] = useState([]), [fi, setFi] = useState({ out: 0, inn: 0 }); // the pathway follower: the nodes walked so far, and which branch is lined up each way
   const adjN = useMemo(() => { // directed enzyme steps per object (organ hubs left out, as in the atlas follower); the main pathway line comes first, then pharmacology links
     const out = data.nodes.map(() => []), inn = data.nodes.map(() => []);
@@ -4515,7 +4528,7 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
     const rank = (it) => (data.edges[it.e][5] ? 0 : data.edges[it.e][2] === 1 ? 2 : 1); [out, inn].forEach((m) => m.forEach((l) => l.sort((x, y) => rank(x) - rank(y))));
     return { out, inn };
   }, [data, hid]);
-  const ui = useRef({}); ui.current = { flat, labels, light, sel, mols, walk, fi, adj: adjN, hid };
+  const ui = useRef({}); ui.current = { flat, labels, light, sel, mols, walk, fi, adj: adjN, hid, dm, dmOn, linG };
   const [turn, setTurn] = useState(true); // is the view turning (the play / pause button)
   const setSpin = (v) => { const s0 = St.current; if (s0) s0.spin = v; setTurn(v); };
   const rotR = useRef(rot); rotR.current = rot; // the Settings window's rotation choices: on or off, speed, direction
@@ -4568,10 +4581,62 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
     const s = { S: netSeed(data, false), tca, home: true, spin: true, hold: false, hr: 0, hf: 0, t0: 0, groups, emap, eoff, nbr, deg, byDeg, kindIdx, cam: { yaw: 0.6, pitch: 0.35, persp: 1, zoom: 1, px: 0, py: 0, ox: 0, oy: 0, oz: 0 }, tgt: { yaw: 0.6, pitch: 0.35, persp: 1 }, goal: null, hover: -1, autofit: true, match: new Set(), rad: new Float32Array(n), order: Array.from({ length: n }, (_, i) => i), raf: 0, W: 800, H: 600, dpr: 1 };
     s.order.sort((a, b) => deg[a] - deg[b]); s.order0 = s.order.slice(); // hubs drawn on top when flat
     St.current = s;
-    s.goto = (i) => { const c = s.cam, ya = c.yaw - ((s.S.po && s.S.po[i]) || 0), cy = Math.cos(ya), sy = Math.sin(ya), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), S = s.S, ax = S.x[i] - (c.ox || 0), ay = S.y[i] - (c.oy || 0), az = S.z[i] - (c.oz || 0), x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z = Math.max(c.zoom, 1.6), z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * c.persp);
+    s.goto = (i) => { const c = s.cam, ya = c.yaw - ((s.S.po && s.S.po[i]) || 0), cy = Math.cos(ya), sy = Math.sin(ya), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), S = s.S, P = netAt(S, i, ui.current.linG && data.nodes[i].g === ui.current.linG), ax = P[0] - (c.ox || 0), ay = P[1] - (c.oy || 0), az = P[2] - (c.oz || 0), x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z = Math.max(c.zoom, 1.6), z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * c.persp);
       // aim the object at the part of the view the description card and the object panel leave free, as the canvas does: left of the card, a little above the middle (a phone has no card, and keeps the panel's height clear instead)
       const bx = box.current, Wn = bx ? bx.clientWidth : 800, card = document.querySelector(".omino-ecard"), cw = (card ? card.offsetWidth : 348) + 28, inf = document.querySelector(".omino-rdx--path"), dx = Wn - cw >= 420 ? cw / 2 : 0, dy = Wn <= 760 ? (inf ? inf.offsetHeight : 200) / 2 + 8 : 80;
       s.goal = { zoom: z, px: -x1 * z * f - dx, py: -y2 * z * f - dy }; s.autofit = false; s.home = false; wake(); };
+    s.layLin = (g, vert) => { // lay a pathway out as a line in the order of its main enzyme steps, facing the camera; side branches fan above and below, objects without a main step sit in a row underneath
+      const S = s.S, nodes = data.nodes, c = s.cam, hd = ui.current.hid, mem = []; for (let i = 0; i < S.n; i++) if (nodes[i].g === g && !hd[i]) mem.push(i); if (!mem.length) return;
+      const inG = new Set(mem), out = new Map(), inn = new Map(); mem.forEach((v) => { out.set(v, []); inn.set(v, []); });
+      const pick0 = (strict) => data.edges.filter((e) => e[2] === 0 && (!strict || e[5] === 1) && e[0] !== e[1] && inG.has(e[0]) && inG.has(e[1]));
+      let es = pick0(true); if (!es.length) es = pick0(false); es.forEach((e) => { out.get(e[0]).push(e[1]); inn.get(e[1]).push(e[0]); });
+      const level = new Map(); let q = mem.filter((v) => !inn.get(v).length && out.get(v).length);
+      if (!q.length && es.length) { const ext = mem.find((v) => data.edges.some((e) => e[5] === 1 && e[1] === v && !inG.has(e[0]))); q = [ext !== undefined ? ext : es[0][0]]; }
+      const run = (starts) => { starts.forEach((v) => level.set(v, 0)); const qq = starts.slice(); while (qq.length) { const v = qq.shift(); for (const w of out.get(v)) if (!level.has(w)) { level.set(w, level.get(v) + 1); qq.push(w); } } };
+      run(q); mem.forEach((v) => { if (!level.has(v) && (out.get(v).length || inn.get(v).length)) run([v]); }); // anything the first sweep missed starts its own
+      const rows = [], loose = mem.filter((v) => !level.has(v)); level.forEach((l, v) => { (rows[l] = rows[l] || []).push(v); });
+      const gap = 70, step = 56; let pos = 0, half = 0; const along = new Map(), up = new Map();
+      rows.forEach((r) => { if (!r) return; r.sort((a, b) => a - b); const w = Math.max(...r.map((v) => S.wr[v])); pos += w + (pos ? gap : 0); const col = pos; pos += w; let tot = 0; r.forEach((v) => { tot += S.wr[v] * 2 + step; }); let y = -tot / 2; r.forEach((v) => { y += S.wr[v] + step / 2; along.set(v, col); up.set(v, y); y += S.wr[v] + step / 2; half = Math.max(half, Math.abs(y)); }); });
+      const L = Math.max(pos, 1), bandH = half;
+      if (loose.length) { let a = 0; loose.sort((x, y) => x - y).forEach((v) => { a += S.wr[v] + (a ? gap * 0.6 : 0); along.set(v, a); up.set(v, bandH + 110); a += S.wr[v]; }); }
+      const Lt = Math.max(L, ...(loose.length ? [Math.max(...loose.map((v) => along.get(v) + S.wr[v]))] : [0]));
+      let mx = 0, my = 0, mz = 0; mem.forEach((v) => { mx += S.x[v]; my += S.y[v]; mz += S.z[v]; }); mx /= mem.length; my /= mem.length; mz /= mem.length;
+      if (!S.lk || S.lk.length !== S.n) { S.lk = new Float32Array(S.n); S.lx = new Float32Array(S.n); S.ly = new Float32Array(S.n); S.lz = new Float32Array(S.n); }
+      const ring = (() => { // a cycle of three or more objects among the main steps (a pair that runs both ways, like glycolysis / gluconeogenesis, is not a cycle)
+        const has = new Set(es.map((e) => e[0] * S.n + e[1])), ad = new Map(); mem.forEach((v) => ad.set(v, []));
+        es.forEach((e) => { if (!has.has(e[1] * S.n + e[0])) ad.get(e[0]).push(e[1]); });
+        let k0 = 0, best = []; const ix = new Map(), low = new Map(), on = new Set(), st = [];
+        const sc = (v) => { ix.set(v, k0); low.set(v, k0); k0++; st.push(v); on.add(v); for (const w of ad.get(v)) { if (!ix.has(w)) { sc(w); low.set(v, Math.min(low.get(v), low.get(w))); } else if (on.has(w)) low.set(v, Math.min(low.get(v), ix.get(w))); } if (low.get(v) === ix.get(v)) { const cc = []; let w; do { w = st.pop(); on.delete(w); cc.push(w); } while (w !== v); if (cc.length > best.length) best = cc; } };
+        mem.forEach((v) => { if (!ix.has(v)) sc(v); });
+        return best.length >= 3 ? { set: new Set(best), ad } : null;
+      })();
+      if (ring) { // a circular pathway is drawn as a circle: clockwise from the top, starting at the step that enters it; objects that join or leave it stand outside the ring, beside the step they belong to
+        const rs = ring.set, cy = Math.cos(c.yaw), sy = Math.sin(c.yaw);
+        const ent = [...rs].sort((a, b) => a - b).find((v) => es.some((e) => e[1] === v && !rs.has(e[0])) || data.edges.some((e) => e[5] === 1 && e[1] === v && !inG.has(e[0])));
+        const start = ent !== undefined ? ent : Math.min(...rs), order = [], seen = new Set(); const dfs = (v) => { seen.add(v); order.push(v); for (const w of ring.ad.get(v)) if (rs.has(w) && !seen.has(w)) dfs(w); }; dfs(start); rs.forEach((v) => { if (!seen.has(v)) order.push(v); });
+        const n = order.length; let circ = 0; order.forEach((v) => { circ += S.wr[v] * 2 + 50; }); const R = Math.max(130, circ / (2 * Math.PI)), ang = new Map(), loc = new Map();
+        order.forEach((v, k) => { const th = -Math.PI / 2 + (2 * Math.PI * k) / n; ang.set(v, th); loc.set(v, [R * Math.cos(th), R * Math.sin(th)]); });
+        const dist = new Map(), anc = new Map(); let fr = order.slice(); order.forEach((v) => { dist.set(v, 0); anc.set(v, v); });
+        while (fr.length) { const nx = []; for (const v of fr) for (const w of [...out.get(v), ...inn.get(v)]) if (!dist.has(w)) { dist.set(w, dist.get(v) + 1); anc.set(w, anc.get(v)); nx.push(w); } fr = nx; }
+        const sib = new Map(); mem.forEach((v) => { if (dist.get(v) > 0) { const k = anc.get(v) + ":" + dist.get(v); if (!sib.has(k)) sib.set(k, []); sib.get(k).push(v); } });
+        let Rout = R; sib.forEach((l) => { l.sort((a, b) => a - b); const d = dist.get(l[0]), th = ang.get(anc.get(l[0])), rr = R + d * 120 + Math.max(...l.map((v) => S.wr[v])); Rout = Math.max(Rout, rr + 40); let tot = 0; l.forEach((v) => { tot += S.wr[v] * 2 + 50; }); let t = -tot / 2; l.forEach((v) => { t += S.wr[v] + 25; loc.set(v, [rr * Math.cos(th) - t * Math.sin(th), rr * Math.sin(th) + t * Math.cos(th)]); t += S.wr[v] + 25; }); });
+        const lo = mem.filter((v) => !loc.has(v)).sort((a, b) => a - b); let maxX = Rout; if (lo.length) { let tot = 0; lo.forEach((v) => { tot += S.wr[v] * 2 + 50; }); let y = -tot / 2; const xx = Rout + 130; lo.forEach((v) => { y += S.wr[v] + 25; loc.set(v, [xx, y]); y += S.wr[v] + 25; }); maxX = xx + 100; }
+        if (!S.lk || S.lk.length !== S.n) { S.lk = new Float32Array(S.n); S.lx = new Float32Array(S.n); S.ly = new Float32Array(S.n); S.lz = new Float32Array(S.n); }
+        let mx = 0, my = 0, mz = 0; mem.forEach((v) => { mx += S.x[v]; my += S.y[v]; mz += S.z[v]; }); mx /= mem.length; my /= mem.length; mz /= mem.length;
+        mem.forEach((v) => { const [u2, w2] = loc.get(v); S.lx[v] = mx + cy * u2; S.ly[v] = my + w2; S.lz[v] = mz + sy * u2; }); s.linFor = g;
+        const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), mid = (maxX - Rout) / 2, cxw = mx + cy * mid, czw = mz + sy * mid, ax = cxw - (c.ox || 0), ay = my - (c.oy || 0), az = czw - (c.oz || 0), x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * c.persp), z = Math.min(6, Math.max(0.12, (s.W * 0.42) / ((maxX + Rout) / 2 + 40), (s.H * 0.42) / (Rout + 40)));
+        s.goal = { zoom: z, px: -x1 * z * f, py: -y2 * z * f }; s.autofit = false; s.home = false; wake(); return;
+      }
+      const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw);
+      mem.forEach((v) => { const a = along.get(v) - Lt / 2, u2 = up.get(v) || 0; if (vert) { S.lx[v] = mx + cy * u2; S.ly[v] = my + a; S.lz[v] = mz + sy * u2; } else { S.lx[v] = mx + cy * a; S.ly[v] = my + u2; S.lz[v] = mz + sy * a; } }); // vertical: the first step at the top, running down, branches fanned left and right, loose objects in a column on the right; horizontal: left to right
+      s.linFor = g;
+      const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), ax = mx - (c.ox || 0), ay = my - (c.oy || 0), az = mz - (c.oz || 0), x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * c.persp), hv = (loose.length ? bandH + 150 : bandH + 50), z = vert ? Math.min(6, Math.max(0.12, (s.H * 0.4) / (Lt / 2 + 60), (s.W * 0.3) / Math.max(hv, 90))) : Math.min(6, Math.max(0.12, (s.W * 0.42) / (Lt / 2 + 60), (s.H * 0.36) / Math.max(hv, 90)));
+      s.goal = vert ? { zoom: z, px: -x1 * z * f - (loose.length ? 55 * z : 0), py: -y2 * z * f } : { zoom: z, px: -x1 * z * f, py: -y2 * z * f - (loose.length ? hv * 0.25 * z : 0) }; s.autofit = false; s.home = false; wake(); };
+    s.frameG = (g) => { // bring a whole pathway into view (centre and zoom to fit it)
+      const S = s.S, c = s.cam; let mx = 0, my = 0, mz = 0, k = 0; for (let i = 0; i < S.n; i++) if (data.nodes[i].g === g) { mx += S.x[i]; my += S.y[i]; mz += S.z[i]; k++; } if (!k) return; mx /= k; my /= k; mz /= k;
+      let r = 0; for (let i = 0; i < S.n; i++) if (data.nodes[i].g === g) { const dx = S.x[i] - mx, dy = S.y[i] - my, dz = S.z[i] - mz; r = Math.max(r, dx * dx + dy * dy + dz * dz); } r = Math.sqrt(r);
+      const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), ax = mx - (c.ox || 0), ay = my - (c.oy || 0), az = mz - (c.oz || 0), x1 = ax * cy + az * sy, z1 = -ax * sy + az * cy, y2 = ay * cp - z1 * sp, z2 = ay * sp + z1 * cp, f = 1 / Math.max(0.35, 1 + (z2 / 1100) * c.persp), z = Math.min(8, Math.max(0.3, (Math.min(s.W, s.H) / 2 - 40) / Math.max(r + 30, 60)));
+      s.goal = { zoom: z, px: -x1 * z * f, py: -y2 * z * f }; s.autofit = false; s.home = false; wake(); };
     s.frame = () => {
       s.raf = 0; const cv = cvs.current, bx = box.current; if (!cv || !bx) return;
       const u = ui.current, S = s.S, cam = s.cam, r = bx.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(200, r.width), H = Math.max(200, r.height);
@@ -4588,12 +4653,17 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
       const homeGo = () => { s.hf++; if (s.hf % 30 === 1 || !s.hr) { const r = []; for (let k = 0; k < S.n; k++) { const dx = S.x[k] - cam.ox, dy = S.y[k] - cam.oy, dz = S.z[k] - cam.oz; r.push(dx * dx + dy * dy + dz * dz); } r.sort((a, b) => a - b); s.hr = Math.sqrt(r[Math.floor(r.length * 0.85)] || 1e4); } return { zoom: Math.min(3, Math.max(0.05, (Math.min(W, H) / 2 - 30) / Math.max(s.hr, 60))), px: 0, py: 0 }; }; // TCA in the middle, the rest of the atlas wheeling round it
       const go = s.goal || (s.home ? homeGo() : s.autofit ? netFit(S, cam, W, H) : null);
       if (go) { let off = 0; for (const k of ["zoom", "px", "py"]) { const d = go[k] - cam[k]; off += Math.abs(d) / (k === "zoom" ? Math.max(cam.zoom, 0.01) : 40); cam[k] += d * 0.18; } if (off > 0.01) busy = true; else if (s.goal) s.goal = null; }
+      { // straightened pathway: its objects ease onto the line, and back to their places when it is let go
+        if (!S.lk || S.lk.length !== S.n) { S.lk = new Float32Array(S.n); S.lx = new Float32Array(S.n); S.ly = new Float32Array(S.n); S.lz = new Float32Array(S.n); s.linFor = null; }
+        const lg = u.linG && s.linFor === u.linG ? u.linG : null, lk = S.lk, nd = data.nodes;
+        for (let k = 0; k < S.n; k++) { const t = lg && nd[k].g === lg && !u.hid[k] ? 1 : 0, d = t - lk[k]; if (Math.abs(d) > 0.002) { lk[k] += d * 0.14; busy = true; } else lk[k] = t; }
+      }
       netProject(S, cam, W, H);
       const ctx = cv.getContext("2d"), pal = u.light ? NET_PAL.light : NET_PAL.dark, nodes = data.nodes, sx = S.sx, sy = S.sy, sf = S.sf, foc = u.sel, near = null; // no hover lift, no dimming of the rest: as on the canvas
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
       const ea = S.ea, eb = S.eb, lit = u.light, eo = s.eoff, zs = Math.min(2.4, Math.max(0.7, Math.pow(cam.zoom, 0.45))), bend = 18 * zs, cp = [0, 0];
       const seg = (e) => { const a = ea[e], b = eb[e]; ctx.moveTo(sx[a], sy[a]); if (netCtrl(S, eo, e, bend, cp)) ctx.quadraticCurveTo(cp[0], cp[1], sx[b], sy[b]); else ctx.lineTo(sx[b], sy[b]); };
-      const hd = u.hid; for (const g of s.groups) { ctx.beginPath(); for (const e of g.idx) if (!hd[ea[e]] && !hd[eb[e]]) seg(e); ctx.setLineDash(NET_DASH[g.d]); ctx.lineWidth = NET_LW[g.d]; ctx.globalAlpha = NET_AL; ctx.strokeStyle = netCol(g.c, lit); ctx.stroke(); } // every vector as on the canvas: its pathway or effect colour and line style, resting at 0.4; nothing lifts on hover
+      const hd = u.hid, dm = u.dm, anyDm = u.dmOn; for (const g of s.groups) { for (let pass = anyDm ? 1 : 0; pass >= 0; pass--) { ctx.beginPath(); for (const e of g.idx) if (!hd[ea[e]] && !hd[eb[e]] && (!anyDm || (dm[ea[e]] || dm[eb[e]] ? 1 : 0) === pass)) seg(e); ctx.setLineDash(NET_DASH[g.d]); ctx.lineWidth = NET_LW[g.d]; ctx.globalAlpha = pass ? 0.06 : NET_AL; ctx.strokeStyle = netCol(g.c, lit); ctx.stroke(); } } // with the other pathways dimmed, links that touch them drop to a faint 0.06 // every vector as on the canvas: its pathway or effect colour and line style, resting at 0.4; nothing lifts on hover
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       const line = (e, w) => { ctx.beginPath(); seg(e); ctx.setLineDash(NET_DASH[data.edges[e][7]]); ctx.lineWidth = w; ctx.globalAlpha = 1; ctx.strokeStyle = netCol(data.edges[e][6], lit); ctx.stroke(); ctx.setLineDash([]); };
       const n0 = S.n, we = [], hi = sel2(u), hl = new Set();
@@ -4607,7 +4677,7 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
         if (u.mols && q0.mol) { spr = netMolSprite(q0.mol, u.light ? "light" : "dark"); if (spr) { const kk = CANVAS_K * zs; /* same zoom response as the coloured shapes (zs), flat or 3D, no depth shrink */ sw = spr.w * kk; sh = spr.h * kk; if (Math.max(sw, sh) < 8) spr = null; else rad = Math.max(sw, sh) / 2; } }
         s.rad[i] = rad;
         if (x < -rad - 20 || y < -rad - 20 || x > W + rad + 20 || y > H + rad + 20) continue;
-        ctx.globalAlpha = (near && !near.has(i) ? 0.16 : 1) * (S.flat ? 1 : Math.min(1, Math.max(0.35, 0.4 + (sf[i] - 0.75)))); ctx.fillStyle = q0.color; ctx.beginPath();
+        ctx.globalAlpha = (near && !near.has(i) ? 0.16 : 1) * (dm[i] ? 0.1 : 1) * (S.flat ? 1 : Math.min(1, Math.max(0.35, 0.4 + (sf[i] - 0.75)))); ctx.fillStyle = q0.color; ctx.beginPath();
         if (spr) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.13; ctx.arc(x, y, rad * 0.62, 0, 6.2832); ctx.fill(); ctx.globalAlpha = a0; ctx.drawImage(spr.cv, x - sw / 2, y - sh / 2, sw, sh); }
         else if (q0.shape === 1) { ctx.moveTo(x, y - rad * 1.2); ctx.lineTo(x + rad * 1.1, y + rad * 0.8); ctx.lineTo(x - rad * 1.1, y + rad * 0.8); ctx.closePath(); }
         else if (q0.shape === 2) ctx.rect(x - rad * 0.85, y - rad * 0.85, rad * 1.7, rad * 1.7);
@@ -4618,14 +4688,14 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
       }
       { // arrowheads on every vector the canvas gives one (none on tethers and organ lines); a flat bar for inhibition
         const tip = (e, size, bar) => { const a = ea[e], b = eb[e]; if (sx[b] < -20 || sx[b] > W + 20 || sy[b] < -20 || sy[b] > H + 20) return; const c = netCtrl(S, eo, e, bend, cp), tx = c ? cp[0] : sx[a], ty = c ? cp[1] : sy[a]; if (bar) netBar(ctx, tx, ty, sx[b], sy[b], s.rad[b] + 2, size); else netArrow(ctx, tx, ty, sx[b], sy[b], s.rad[b] + 2, size); };
-        for (const g of s.groups) { if (g.d === 3 || g.d === 5) continue; const bar = g.d === 6; ctx.beginPath(); for (const e of g.idx) if (!hd[ea[e]] && !hd[eb[e]]) tip(e, 5 * zs, bar); ctx.globalAlpha = NET_AL; ctx.fillStyle = ctx.strokeStyle = netCol(g.c, lit); if (bar) { ctx.lineWidth = 1.8; ctx.stroke(); } else ctx.fill(); }
+        for (const g of s.groups) { if (g.d === 3 || g.d === 5) continue; const bar = g.d === 6; ctx.beginPath(); for (const e of g.idx) if (!hd[ea[e]] && !hd[eb[e]] && !(anyDm && (dm[ea[e]] || dm[eb[e]]))) tip(e, 5 * zs, bar); ctx.globalAlpha = NET_AL; ctx.fillStyle = ctx.strokeStyle = netCol(g.c, lit); if (bar) { ctx.lineWidth = 1.8; ctx.stroke(); } else ctx.fill(); }
         for (const e of u.pw) { const st = data.edges[e][7]; if (st === 3 || st === 5) continue; ctx.beginPath(); tip(e, 6.5 * zs, st === 6); ctx.globalAlpha = 1; ctx.fillStyle = ctx.strokeStyle = netCol(data.edges[e][6], lit); if (st === 6) { ctx.lineWidth = 2.2; ctx.stroke(); } else ctx.fill(); }
         for (const e of [...we, ...hi]) { const bar = data.edges[e][7] === 6, st = data.edges[e][7]; if (st === 3 || st === 5) continue; ctx.beginPath(); tip(e, 9 * zs, bar); ctx.globalAlpha = 1; ctx.fillStyle = ctx.strokeStyle = netCol(data.edges[e][6], lit); if (bar) { ctx.lineWidth = 2.6; ctx.stroke(); } else ctx.fill(); }
         ctx.globalAlpha = 1;
       }
       ctx.globalAlpha = 1; ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
       const boxes = [], tag = (i, force) => {
-        if (hd[i]) return false;
+        if (hd[i] || (dm[i] && i !== foc)) return false;
         const t = nodes[i].label, w = ctx.measureText(t).width + 4, x = sx[i], y = sy[i] - s.rad[i] - 5;
         if (x < 0 || y < 12 || x > W || y > H) return false;
         const L = x - w / 2, T = y - 12; if (!force && boxes.some((b) => L < b[0] + b[2] && L + w > b[0] && T < b[1] + b[3] && T + 14 > b[1])) return false;
@@ -4643,7 +4713,9 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
     wake();
     return () => { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; };
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { wake(); }, [light, labels, sel, mols, walk, fi, hid, pw, pinSet]);
+  useEffect(() => { wake(); }, [light, labels, sel, mols, walk, fi, hid, dm, pw, pinSet]);
+  useEffect(() => { if (iso && sel >= 0) { const g = data.nodes[sel].g; if (g.startsWith("path:")) setIsoG((p) => (p === g ? p : g)); } }, [sel, iso, data]); // choosing an object isolates its pathway (tapping empty space keeps it)
+  const pickPath = (g) => { setIsoG(g || null); pickR.current(-1); if (g && St.current) { setSpin(false); St.current.frameG(g); } }; // from the list: isolate that pathway, let go of the chosen object, pause the turning and bring the pathway into view
   useEffect(() => { if (rot.on && St.current) { setSpin(true); wake(); } }, [rot.on]); // eslint-disable-line react-hooks/exhaustive-deps // turning rotation back on in Settings sets the view turning
   useEffect(() => { if (sel >= 0 && St.current) setSpin(false); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps // an object is selected: the turning stops
   useEffect(() => { const s = St.current; if (!s) return; setSel(-1); setWalk([]); setSpin(true); s.home = true; s.goal = null; s.autofit = false; s.tgt.pitch = 0.35; s.tgt.persp = 1; wake(); }, [home]); // eslint-disable-line react-hooks/exhaustive-deps // the Omino button: back to the TCA view, turning
@@ -4669,6 +4741,7 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
     el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", leave); el.addEventListener("wheel", wheel, { passive: false });
     return () => { el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("pointerleave", leave); el.removeEventListener("wheel", wheel); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const s = St.current; if (!s) return; if (linG) { setSpin(false); s.layLin(linG, linVert); } wake(); }, [linG, linVert]); // eslint-disable-line react-hooks/exhaustive-deps // a pathway to straighten: pause the turning, lay it out facing the view, bring it into view
   const idx = useMemo(() => new Map(data.nodes.map((q0, i) => [q0.id, i])), [data]);
   // an open card's object is selected here; the view only moves to it once the layout has settled (until then it keeps fitting)
   useEffect(() => { if (focusId && idx.has(focusId) && St.current) { const ni = idx.get(focusId), pv = ui.current.sel; setSel(ni); setWalk((w) => { if (w.includes(ni)) return w; if (tracking && pv >= 0 && w.includes(pv)) { if (adjN.out[pv].some((it) => it.o === ni)) return [...w.slice(0, w.lastIndexOf(pv) + 1), ni].slice(-200); if (adjN.inn[pv].some((it) => it.o === ni)) return [ni, ...w.slice(w.indexOf(pv))].slice(-200); } return [ni]; }); if (St.current.S.alpha < 0.05) St.current.goto(idx.get(focusId)); } }, [focusId, data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4676,7 +4749,7 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && !(e.target.closest && e.target.closest("input"))) { if (sel >= 0) setSel(-1); else onClose(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [sel, onClose]);
   const zoomBy = (k) => { const s = St.current; if (!s) return; s.goal = null; s.autofit = false; const c = s.cam, z = Math.min(40, Math.max(0.05, c.zoom * k)); c.px *= z / c.zoom; c.py *= z / c.zoom; c.zoom = z; s.home = false; wake(); };
   const fit = () => { const s = St.current; if (!s) return; s.goal = null; s.autofit = true; s.home = false; wake(); };
-  const relayout = () => { const s = St.current; if (!s) return; const keep = { cam: s.cam, tgt: s.tgt }; s.S = netSeed(data, !!ui.current.flat, Math.floor(Math.random() * 1e6)); if (!ui.current.flat) for (let i = 0; i < s.S.n; i++) s.S.z[i] += (s.S.rnd() - 0.5) * 10; Object.assign(s, keep); s.autofit = true; s.goal = null; setSel(-1); setWalk([]); wake(); };
+  const relayout = () => { const s = St.current; if (!s) return; const keep = { cam: s.cam, tgt: s.tgt }; s.S = netSeed(data, !!ui.current.flat, Math.floor(Math.random() * 1e6)); if (!ui.current.flat) for (let i = 0; i < s.S.n; i++) s.S.z[i] += (s.S.rnd() - 0.5) * 10; Object.assign(s, keep); s.autofit = true; s.goal = null; setSel(-1); setWalk([]); setLinOn(false); wake(); };
   const pal = light ? NET_PAL.light : NET_PAL.dark;
   return (
     <div className="omino-net nodrag nopan nowheel" ref={box} style={{ background: pal.bg }} role="region" aria-label="Network view">
@@ -4688,10 +4761,21 @@ function NetworkView({ data, focusId, home, rot, setRot, nav, onClose, onOpen, o
         <button className={labels ? "is-on" : ""} onClick={() => setLabels((v) => !v)} aria-pressed={labels} aria-label="Labels" title="Labels on the busiest objects">L</button>
         <button className={mols ? "is-on" : ""} onClick={() => setMols((v) => !v)} aria-pressed={mols} aria-label="Skeletal formulas" title="Skeletal formulas in place of dots, for every object the atlas can draw (they appear as you zoom in)">⌬</button>
         <button className={pin ? "is-on" : ""} onClick={() => setPin((v) => (v + 1) % 3)} aria-label={`Hold still: ${["off", "chosen object", "chosen pathway"][pin]}`} title={["Holding nothing still: tap to hold the chosen object still while the rest turns", "Holding the chosen object still while the rest turns: tap to hold its whole pathway instead", "Holding the chosen pathway still while the rest turns: tap to turn everything"][pin]}>{pin === 2 ? "◎◎" : "◎"}</button>
+        <button className={iso ? "is-on" : ""} onClick={() => setIso((v) => (v + 1) % 3)} aria-label={`Inspect one pathway: ${["off", "dim the others", "hide the others"][iso]}`} title={["Showing every pathway: tap to dim the other pathways when one is chosen", "Dimming the other pathways: tap to hide them instead", "Hiding the other pathways: tap to show every pathway again"][iso]}>{["◇", "◈", "◆"][iso]}</button>
+        <button className={linOn ? "is-on" : ""} onClick={() => { setLinOn((v) => !v); if (!linOn && !iso) setIso(1); }} aria-pressed={linOn} aria-label="Straighten the pathway" title={linOn ? "The chosen pathway is straightened into a line, in step order: tap to let it back into the network" : "Straighten the chosen pathway into a line to follow it step by step (choose an object, or a pathway from the list)"}>{linOn ? "⟶" : "∿"}</button>
         <button className={light ? "is-on" : ""} onClick={() => setLight((v) => !v)} aria-pressed={light} aria-label="Contrast" title="Light or dark map">◐</button>
         {nav && <button onClick={fit} aria-label="Fit" title="Fit the whole network">⤢</button>}
         <button onClick={relayout} aria-label="Re-lay out" title="Shake it out again">↻</button>
       </div>
+      {iso > 0 && <div className="omino-net__iso" role="group" aria-label="Inspect one pathway">
+        <i style={{ background: pathList.find((x) => x.g === isoG)?.color || "transparent" }} />
+        <select value={isoG || ""} onChange={(e) => pickPath(e.target.value)} aria-label="Pathway to inspect"><option value="">{iso === 2 ? "Choose a pathway (others hidden)" : "Choose a pathway (others dimmed)"}</option>{pathList.map((x) => <option key={x.g} value={x.g}>{x.name}</option>)}</select>
+        <button className={iso === 1 ? "is-on" : ""} onClick={() => setIso(1)} aria-pressed={iso === 1} title="Dim the other pathways">Dim</button>
+        <button className={iso === 2 ? "is-on" : ""} onClick={() => setIso(2)} aria-pressed={iso === 2} title="Hide the other pathways">Hide</button>
+        <button className={linOn ? "is-on" : ""} onClick={() => setLinOn((v) => !v)} aria-pressed={linOn} title="Straighten this pathway into a line">Line</button>
+        {linOn && <button onClick={() => setLinVert((v) => !v)} aria-label={linVert ? "Line runs top to bottom: switch to left to right" : "Line runs left to right: switch to top to bottom"} title={linVert ? "Running top to bottom: tap for left to right" : "Running left to right: tap for top to bottom"}>{linVert ? "↓" : "→"}</button>}
+        <button onClick={() => { setIso(0); setIsoG(null); }} aria-label="Show every pathway" title="Show every pathway">×</button>
+      </div>}
       <div className="omino-net__stat">{data.nodes.length - hid.reduce((a, b) => a + b, 0)} objects · {data.edges.reduce((a, e) => a + (hid[e[0]] || hid[e[1]] ? 0 : 1), 0)} links · drag to turn, shift-drag to pan · scroll to zoom{mols ? " · structures where the atlas has them" : ""}</div>
     </div>
   );
@@ -8396,6 +8480,13 @@ ${LIGHT_CSS}
 .omino-net__search { position: absolute; top: 12px; left: 72px; right: 12px; max-width: 340px; display: flex; align-items: center; background: var(--o-card); border: 1px solid var(--o-border); border-radius: 12px; }
 .omino-net__search input { flex: 1; min-width: 0; padding: 11px 12px; font: 500 14px var(--mono, monospace); color: var(--o-ink); background: transparent; border: 0; outline: 0; }
 .omino-net__search button { padding: 0 12px; font-size: 18px; color: var(--o-muted); cursor: pointer; background: none; border: 0; }
+.omino-net__iso { position: absolute; top: 12px; left: 72px; max-width: calc(100% - 84px); display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; background: var(--o-card); border: 1px solid var(--o-border); border-radius: 12px; }
+.omino-net__iso i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.omino-net__iso select { min-width: 0; max-width: 240px; padding: 6px 8px; font: 500 12px var(--mono, monospace); color: var(--o-ink); background: transparent; border: 1px solid var(--o-border); border-radius: 8px; }
+.omino-net__iso select option { color: #111; }
+.omino-net__iso button { padding: 6px 10px; font: 600 12px var(--mono, monospace); color: var(--o-ink); cursor: pointer; background: transparent; border: 1px solid var(--o-border); border-radius: 8px; }
+.omino-net__iso button:hover { background: var(--o-hover); }
+.omino-net__iso button.is-on { color: var(--sky); border-color: var(--sky); }
 .omino-net__stat { position: absolute; right: 14px; bottom: 10px; font: 500 10px var(--mono, monospace); color: var(--o-muted); pointer-events: none; text-align: right; }
 @media (max-width: 760px) { .omino-net__stat { display: none; } }
 .omino-rdx__netacts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 14px 12px; }
